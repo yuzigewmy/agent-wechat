@@ -1,4 +1,5 @@
 import { t } from "./i18n.ts";
+import { managed } from "./managed-gateway.ts";
 import { SupportSettingsLinks } from "./support-prompt.tsx";
 import { desktop, type LocalHubStatus } from "./desktop.ts";
 import { DesktopPreferences } from "./desktop-ui.tsx";
@@ -97,28 +98,32 @@ export function SettingsDialog({
               </button>
             </>
           )}
-          {state.account && <LocalCacheSettings connection={connection} account={state.account} />}
-          <div className="setting settings-accounts">
-            <span>{t("main.accounts")}</span>
-            <button className="secondary" onClick={() => switchAccount()}>
-              {t("main.manage2")}
-            </button>
-          </div>
-          {account && (
-            <AccountSettings
-              key={account.id}
-              connection={connection}
-              account={account}
-              signedOut={() => {
-                session.deactivate(account.id);
-                switchAccount(true);
-              }}
-              removed={() => {
-                session.deactivate(account.id);
-                void connection.clearCache(account.id);
-                switchAccount(true);
-              }}
-            />
+          {!managed && (
+            <>
+              {state.account && <LocalCacheSettings connection={connection} account={state.account} />}
+              <div className="setting settings-accounts">
+                <span>{t("main.accounts")}</span>
+                <button className="secondary" onClick={() => switchAccount()}>
+                  {t("main.manage2")}
+                </button>
+              </div>
+              {account && (
+                <AccountSettings
+                  key={account.id}
+                  connection={connection}
+                  account={account}
+                  signedOut={() => {
+                    session.deactivate(account.id);
+                    switchAccount(true);
+                  }}
+                  removed={() => {
+                    session.deactivate(account.id);
+                    void connection.clearCache(account.id);
+                    switchAccount(true);
+                  }}
+                />
+              )}
+            </>
           )}
           <SupportSettingsLinks issueUrl={supportIssueUrl} />
         </div>

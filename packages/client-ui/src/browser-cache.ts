@@ -91,6 +91,7 @@ export class BrowserCache {
     hubId: string,
     options: {
       factory?: IDBFactory;
+      memoryOnly?: boolean;
       storage?: Storage;
       name?: string;
       now?: () => number;
@@ -103,6 +104,10 @@ export class BrowserCache {
     this.storage = options.storage;
     this.now = options.now ?? Date.now;
     this.mediaBudget = options.mediaBudget ?? 256 * 1024 * 1024;
+    if (options.memoryOnly) {
+      this.database = Promise.resolve(null);
+      return;
+    }
     const factory = options.factory ?? globalThis.indexedDB;
     this.database = new Promise((resolve) => {
       if (!factory) {

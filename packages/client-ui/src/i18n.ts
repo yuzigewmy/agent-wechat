@@ -61,7 +61,7 @@ function storedPreference(): LanguagePreference {
   } catch {
     // Storage can be unavailable; fall back to the system language.
   }
-  return "system";
+  return import.meta.env?.VITE_SESSION_GATEWAY === "1" ? "zh-CN" : "system";
 }
 
 let preference = storedPreference();

@@ -668,3 +668,26 @@ routes and leaving the external daemon running. A read-only Linux x64 native
 browser check confirmed account admission, saved threads, message previews,
 cached avatars and group details. Browser mutation flows on a live account and
 desktop packaging remain unverified.
+
+## Embedded chat behind a session gateway
+
+Build the shared SDK first. For a host at `/console/` with a single signed-in
+account, use this production build from the workspace root.
+
+```sh
+VITE_SESSION_GATEWAY=1 pnpm --filter @agent-wechat/client-ui exec vite build --base=/console/chat/
+```
+
+Serve `dist/` at the chosen chat path with a trailing slash. The parent page
+handles login and provides `GET ../api/status` with `{"state":"online"}`.
+The client uses same-origin cookies and sends `X-WeChat-Console: 1` to
+`./hub/v1/`. The host must authenticate requests, validate the account and
+write origin, restrict allowed routes, and supply the scoped bearer on the
+server. Preserve streaming event responses, media ranges and idempotency keys.
+Native media elements need authenticated access to short-lived ticket URLs.
+Keep the daemon private and exclude ticket URLs from logs.
+
+This mode opens the conversation list, uses memory for chat data, and returns
+to the parent when the session ends. It omits the hub picker, account controls,
+calls, favorites and moments. Standard preview and desktop builds keep their
+usual behavior.

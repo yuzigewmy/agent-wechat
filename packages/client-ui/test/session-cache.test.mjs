@@ -437,3 +437,16 @@ test("cache catch-up stops at the inventory boundary so newer updates stay on th
   await hub.activate("a");
   assert.equal(resumedAfter, "20");
 });
+
+test("list-only activation waits for a conversation selection before opening messages", async (t) => {
+  const cache = new BrowserCache("https://hub.test", "hub", { memoryOnly: true });
+  t.after(() => cache.close());
+  const hub = session(t, cache);
+  await hub.activate("a", null);
+  assert.equal(hub.snapshot().selected, null);
+  assert.equal(hub.snapshot().threads.length, 2);
+  assert.deepEqual(hub.snapshot().messages, []);
+  await hub.select("peer");
+  assert.equal(hub.snapshot().selected, "peer");
+  assert.equal(hub.snapshot().messages[0].body, "latest");
+});

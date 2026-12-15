@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { NativeApiError, type NativeMessage } from "@agent-wechat/shared";
+import { managed as hosted, returnToManager, watchSession } from "./managed-gateway.ts";
 import { bootstrap, type Connection } from "./connection.ts";
 import { readableError, type Account } from "./session.ts";
 import { ErrorNotice, Welcome } from "./ui.tsx";
@@ -91,6 +92,7 @@ function useTheme() {
 /** Where a hub opens when the address names nothing usable: the account in use last, else the account list. */
 function homeRoute(connection: Connection, accounts: Account[]): Exclude<Route, { name: "servers" }> {
   const server = connection.serverId;
+  if (hosted && accounts.length === 1 && accounts[0].authenticated) return { name: "chats", server, account: accounts[0].id };
   const last = connection.cache.lastAccount();
   const returning = accounts.find((account) => account.id === last && account.authenticated === true);
   if (!returning) return { name: "accounts", server };
@@ -99,6 +101,7 @@ function homeRoute(connection: Connection, accounts: Account[]): Exclude<Route, 
   return { name, server, account: returning.id };
 }
 function App() {
+  useEffect(() => (hosted ? watchSession() : undefined), []);
   useEffect(() => (desktop ? installDesktopLinks() : undefined), []);
   const [connection, setConnection] = useState<Connection | null>(null);
   const [starting, setStarting] = useState(true);
@@ -154,6 +157,15 @@ function App() {
     return (
       <Welcome simulator={false}>
         <h1>{t("main.openingAgentwechat")}</h1>
+      </Welcome>
+    );
+  if (hosted && (!connection || changingHub))
+    return (
+      <Welcome simulator={false}>
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <button type="button" className="secondary" onClick={returnToManager}>
+          {t("main.back")}
+        </button>
       </Welcome>
     );
   if (!connection || changingHub)
@@ -295,7 +307,7 @@ function Client({
     }
     if (activation.current?.connection === connection && activation.current.account === wanted) return;
     activation.current = { connection, account: wanted };
-    void session.activate(wanted, "thread" in intent ? intent.thread : undefined).catch((e) => {
+    void session.activate(wanted, "thread" in intent ? intent.thread : hosted ? null : undefined).catch((e) => {
       setError(readableError(e));
       fallBack(null);
     });
@@ -338,6 +350,14 @@ function Client({
     else router.push(accountsRoute);
     void session.accounts();
   }
+  if (hosted && (screen === "accounts" || screen === "login"))
+    return (
+      <Welcome simulator={false}>
+        <button type="button" className="secondary" onClick={returnToManager}>
+          {t("main.back")}
+        </button>
+      </Welcome>
+    );
   if (screen === "opening" || (screen === "chats" && !state.account))
     return (
       <Welcome simulator={simulator}>
@@ -453,7 +473,7 @@ function Chats({
   const [omniScope, setOmniScope] = useState<string | null>(null);
   const [requestSelection, setRequestSelection] = useState<RequestSelection | null>(null);
   const requests = useContactRequests(connection, state.account!);
-  const callController = state.account ? connection.calls(state.account) : null;
+  const callController = state.account && !hosted ? connection.calls(state.account) : null;
   const callState = useSyncExternalStore(
     callController ? callController.subscribe : NOOP_SUBSCRIBE,
     callController ? callController.snapshot : NULL_CALL_SNAPSHOT,
@@ -541,7 +561,7 @@ function Chats({
     active: section === "favorites",
     selectedId: selectedFavoriteId,
   });
-  const momentNotices = useMomentNotices(connection, state.account);
+  const momentNotices = useMomentNotices(connection, hosted ? null : state.account);
   const routeThread = "thread" in view ? view.thread : null;
   const mobile =
     routeThread !== null ||

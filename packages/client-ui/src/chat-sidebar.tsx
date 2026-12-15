@@ -6,6 +6,7 @@ import { ConversationRow } from "./conversation-row.tsx";
 import { ConversationFilterBar } from "./conversation-filter-bar.tsx";
 import type { ConversationCategory } from "./conversation-filters.ts";
 import { t } from "./i18n.ts";
+import { managed, returnToManager } from "./managed-gateway.ts";
 import type { LocalHubStatus } from "./desktop.ts";
 import type { Connection } from "./connection.ts";
 import { buildChatSidebarItems } from "./minimized-groups.ts";
@@ -77,41 +78,53 @@ export function ChatsRail({
           </span>
         )}
       </button>
-      <button
-        type="button"
-        className={`nav-btn ${section === "favorites" ? "active" : ""}`}
-        aria-label={t("main.favorites")}
-        onClick={() => router.push({ name: "favorites", ...here })}
-      >
-        <Icon name="bookmark" />
-      </button>
-      <button
-        type="button"
-        className={`nav-btn ${section === "moments" ? "active" : ""}`}
-        aria-label={
-          momentUnreadCount > 0
-            ? momentUnreadHasMore
-              ? t("moments.navUnreadLabelMore", { count: momentUnreadCount })
-              : t("moments.navUnreadLabel", { count: momentUnreadCount })
-            : t("moments.title")
-        }
-        onClick={() => router.push({ name: "moments", ...here })}
-      >
-        <Icon name="moments" />
-        {momentUnreadCount > 0 && (
-          <span className="contact-request-badge" aria-hidden="true">
-            {formatNoticeBadgeCount(momentUnreadCount, momentUnreadHasMore)}
-          </span>
-        )}
-      </button>
+      {!managed && (
+        <>
+          <button
+            type="button"
+            className={`nav-btn ${section === "favorites" ? "active" : ""}`}
+            aria-label={t("main.favorites")}
+            onClick={() => router.push({ name: "favorites", ...here })}
+          >
+            <Icon name="bookmark" />
+          </button>
+          <button
+            type="button"
+            className={`nav-btn ${section === "moments" ? "active" : ""}`}
+            aria-label={
+              momentUnreadCount > 0
+                ? momentUnreadHasMore
+                  ? t("moments.navUnreadLabelMore", {
+                      count: momentUnreadCount,
+                    })
+                  : t("moments.navUnreadLabel", { count: momentUnreadCount })
+                : t("moments.title")
+            }
+            onClick={() => router.push({ name: "moments", ...here })}
+          >
+            <Icon name="moments" />
+            {momentUnreadCount > 0 && (
+              <span className="contact-request-badge" aria-hidden="true">
+                {formatNoticeBadgeCount(momentUnreadCount, momentUnreadHasMore)}
+              </span>
+            )}
+          </button>
+        </>
+      )}
       <div className="rail-spacer" />
       <button className="nav-btn" aria-label={t("main.settings")} onClick={() => router.push({ name: "settings", ...here })}>
         <Icon name="settings" />
       </button>
       <div className="rail-rule" />
-      <button className="nav-btn account-btn" aria-label={t("main.switchAccount")} onClick={() => setAccountMenu(!accountMenu)}>
-        <HubAvatar connection={connection} account={state.account!} username={account?.ownUsername} name={account?.alias || state.account || "?"} />
-      </button>
+      {managed ? (
+        <button type="button" className="nav-btn" aria-label={t("main.back")} title={t("main.back")} onClick={returnToManager}>
+          <Icon name="back" />
+        </button>
+      ) : (
+        <button className="nav-btn account-btn" aria-label={t("main.switchAccount")} onClick={() => setAccountMenu(!accountMenu)}>
+          <HubAvatar connection={connection} account={state.account!} username={account?.ownUsername} name={account?.alias || state.account || "?"} />
+        </button>
+      )}
     </nav>
   );
 }

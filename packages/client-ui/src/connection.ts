@@ -6,6 +6,7 @@ import {
   type NativeMessage,
   type NativeStatus,
 } from "@agent-wechat/shared";
+import { managed, managedFetch, hubPath } from "./managed-gateway.ts";
 import { BrowserCache } from "./browser-cache.ts";
 import { HubSession, type Account, type PendingSend } from "./session.ts";
 import { LoginAttempt, type SavedLogin } from "./login-attempt.ts";
@@ -84,10 +85,11 @@ export async function connect(
   if (simulator && status.version.backend !== "simulator") throw new Error("Expected a simulator");
   let preferences: Storage | undefined;
   try {
-    preferences = globalThis.localStorage;
+    if (!managed) preferences = globalThis.localStorage;
   } catch {}
   cache = new BrowserCache(client.baseUrl.origin, status.serverId, {
     storage: preferences,
+    memoryOnly: managed,
   });
   const persistent = cache;
   const accounts = await client.accounts();
@@ -97,7 +99,7 @@ export async function connect(
       const value = persistent.readState<string>(account, key);
       if (typeof value === "string") return value;
       try {
-        return globalThis.sessionStorage.getItem(key);
+        return managed ? null : globalThis.sessionStorage.getItem(key);
       } catch {
         return null;
       }
@@ -105,13 +107,13 @@ export async function connect(
     setItem(key: string, value: string) {
       persistent.writeState(account, key, value);
       try {
-        globalThis.sessionStorage.setItem(key, value);
+        if (!managed) globalThis.sessionStorage.setItem(key, value);
       } catch {}
     },
     removeItem(key: string) {
       persistent.writeState(account, key, null);
       try {
-        globalThis.sessionStorage.removeItem(key);
+        if (!managed) globalThis.sessionStorage.removeItem(key);
       } catch {}
     },
   });
@@ -124,7 +126,7 @@ export async function connect(
         try {
           let legacy: unknown = [];
           try {
-            legacy = JSON.parse(globalThis.sessionStorage?.getItem(prefix + account) ?? "[]");
+            if (!managed) legacy = JSON.parse(globalThis.sessionStorage?.getItem(prefix + account) ?? "[]");
           } catch {}
           const parsed = [...(Array.isArray(legacy) ? legacy : []), ...persistent.states<PendingSend>(account, "send:")];
           const unique = [...new Map(parsed.filter((item) => item && typeof item.key === "string").map((item) => [item.key, item])).values()];
@@ -152,7 +154,7 @@ export async function connect(
         for (const send of sends) persistent.writeState(account, `send:${send.key}`, send);
         knownSends.set(account, keys);
         try {
-          globalThis.sessionStorage.setItem(prefix + account, JSON.stringify(sends.slice(-50)));
+          if (!managed) globalThis.sessionStorage.setItem(prefix + account, JSON.stringify(sends.slice(-50)));
         } catch {
           /* Storage can be disabled. */
         }
@@ -501,6 +503,12 @@ export async function connect(
   };
 }
 export async function bootstrap(suppliedKey?: string, selectedHub?: string): Promise<Connection | null> {
+  if (managed) {
+    return connect(location.origin, "session", false, managedFetch, undefined, {
+      callsDisabled: true,
+      mediaStreamUrl: (path) => hubPath(path, location.href),
+    });
+  }
   const launchKey = new URLSearchParams(location.hash.slice(1)).get("dev");
   const key = suppliedKey ?? launchKey;
   if (launchKey) history.replaceState(null, "", location.pathname + location.search);

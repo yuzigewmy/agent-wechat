@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { previewFetch, previewWebSocketUrl } from "../src/preview-transport.ts";
+import { hubPath, managedFetch } from "../src/managed-gateway.ts";
 
 test("preview routes preserve API bodies, keys, queries, streaming and cancellation without cross-origin browser requests", async () => {
   const calls = [];
@@ -84,4 +85,33 @@ test("preview WebSocket URLs rewrite only matching hub calls paths onto the UI o
     () => previewWebSocketUrl("wss://hub.example:6174/v1/accounts/a/calls/socket", "https://hub.example:6174", "http://127.0.0.1:5173", "/__hubs/../evil"),
     /Invalid preview proxy/,
   );
+});
+
+test("session gateway uses the host cookie and preserves chat sends and ticket URLs without a browser bearer", async (t) => {
+  const page = "https://host.example/console/chat/#/chats";
+  const path = "/v1/accounts/a/media/asset/content?ticket=abc";
+  assert.equal(hubPath(path, page), `https://host.example/console/chat/hub${path}`);
+  assert.throws(() => hubPath("https://outside.example/v1/status", page));
+  assert.throws(() => hubPath("/console/unlock", page));
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { href: page },
+  });
+  t.after(() => delete globalThis.location);
+  const stub = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  await managedFetch("https://host.example/v1/accounts/a/sends", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer placeholder",
+      "Idempotency-Key": "same-key",
+    },
+    body: '{"text":"Hi"}',
+  });
+  const [url, init] = stub.mock.calls[0].arguments;
+  assert.equal(url, "https://host.example/console/chat/hub/v1/accounts/a/sends");
+  assert.equal(init.credentials, "same-origin");
+  assert.equal(init.headers.get("X-WeChat-Console"), "1");
+  assert.equal(init.headers.has("Authorization"), false);
+  assert.equal(init.headers.get("Idempotency-Key"), "same-key");
+  assert.equal(init.body, '{"text":"Hi"}');
 });
